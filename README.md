@@ -3,6 +3,8 @@
 Shogi mating puzzles in the browser: 32 puzzles (mate in 1 to 11), an app that defends with the longest
 resistance and shows how the king gets away after a wrong move, hints, undo and solutions. Japanese and English. No server, no accounts.
 
+Play: https://ti987.github.io/tsumeshogi-1/ (rebuilt from `main` by `.github/workflows/pages.yml`)
+
 ```bash
 npm install
 npm run dev      # play locally
