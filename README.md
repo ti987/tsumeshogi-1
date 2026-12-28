@@ -1,7 +1,7 @@
 # 詰将棋 Tsumeshogi
 
-Shogi mating puzzles in the browser: 17 puzzles (mate in 1, 3 and 5), an app that defends with the longest
-resistance, hints, undo and solutions. Japanese and English. No server, no accounts.
+Shogi mating puzzles in the browser: 32 puzzles (mate in 1 to 11), an app that defends with the longest
+resistance and shows how the king gets away after a wrong move, hints, undo and solutions. Japanese and English. No server, no accounts.
 
 ```bash
 npm install
@@ -13,8 +13,10 @@ npm run build    # static site in dist/, works on any static host
 ## Adding puzzles
 
 `npm run generate -- <plies> <seconds> <seed>` searches random positions for sound puzzles and prints them as SFEN,
-best first. Add the ones you like to `src/puzzles.ts` with a new id. The tests reject any puzzle that does not have
-exactly the stated length, a unique solution, and no pieces left over.
+best first. It works well up to 5 plies. For longer ones, `npm run evolve -- <seconds> <seed> <longest> < earlier.txt`
+grows puzzles out of known ones; feed its output back in to continue (use `< /dev/null` to start fresh). Add the ones you like to `src/puzzles.ts` with a new id. The tests reject any puzzle that does not have
+exactly the stated length, a unique solution (the last move of a longer puzzle may have alternatives), and no pieces
+left over.
 
 ## Rules used
 

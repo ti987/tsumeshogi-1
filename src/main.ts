@@ -2,11 +2,12 @@ import './style.css';
 import { Game, type Source } from './game';
 import { KANJI, notation, pieceName, squareName, TEXT } from './i18n';
 import { PUZZLES } from './puzzles';
-import { handOf, HAND_KINDS, PROMOTED, type Move, type Side } from './shogi';
+import { handOf, HAND_KINDS, K, PROMOTED, type Move, type Side } from './shogi';
 import { loadLang, loadSolved, saveLang, saveSolved } from './storage';
 
 const REPLY_DELAY = 500;
 const DEMO_DELAY = 1100;
+const ESCAPE_DELAY = 1000;
 const FILES = '９８７６５４３２１';
 const RANKS = '一二三四五六七八九';
 
@@ -55,9 +56,21 @@ function play(move: Move) {
       solved.add(game.puzzle.id);
       saveSolved(solved);
     } else {
-      timer = window.setTimeout(() => act(() => game.reply()), REPLY_DELAY);
+      timer = window.setTimeout(() => act(() => { game.reply(); continueEscape(); }), REPLY_DELAY);
     }
   });
+}
+
+/** Plays the rest of the king's escape, one move at a time. */
+function continueEscape() {
+  if (game.status === 'escaping') {
+    timer = window.setTimeout(() => act(() => { game.step(); continueEscape(); }), ESCAPE_DELAY);
+  }
+}
+
+function replayEscape() {
+  act(() => { game.replayEscape(); continueEscape(); });
+  showBoard();
 }
 
 function choose(moves: Move[]) {
@@ -121,6 +134,31 @@ function piece(kind: number, side: Side): HTMLElement {
   return e;
 }
 
+const SVG = 'http://www.w3.org/2000/svg';
+const trail = document.createElementNS(SVG, 'svg');
+trail.id = 'trail';
+trail.setAttribute('viewBox', '0 0 9 9');
+trail.setAttribute('aria-hidden', 'true');
+
+/** Arrows along the king's path while it escapes. */
+function renderTrail() {
+  const steps = game.line.slice(game.line.length - game.escaped).filter((m) => m.kind === K);
+  trail.replaceChildren(...steps.flatMap(({ from, to }, i) => {
+    const [x1, y1, x2, y2] = [from % 9, Math.floor(from / 9), to % 9, Math.floor(to / 9)].map((v) => v + 0.5);
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    const [ux, uy] = [(x2 - x1) / len, (y2 - y1) / len];
+    // The head stops short of the piece it points at.
+    const [hx, hy] = [x2 - ux * 0.3, y2 - uy * 0.3];
+    const line = document.createElementNS(SVG, 'path');
+    line.setAttribute('d', `M${x1} ${y1}L${hx - ux * 0.2} ${hy - uy * 0.2}`);
+    const head = document.createElementNS(SVG, 'polygon');
+    head.setAttribute('points', [[hx, hy], [hx - ux * 0.28 - uy * 0.17, hy - uy * 0.28 + ux * 0.17],
+      [hx - ux * 0.28 + uy * 0.17, hy - uy * 0.28 - ux * 0.17]].map((p) => p.join()).join(' '));
+    if (i === steps.length - 1) { line.classList.add('latest'); head.classList.add('latest'); }
+    return [line, head];
+  }));
+}
+
 const squares = Array.from({ length: 81 }, (_, s) => {
   const b = el('button', 'sq') as HTMLButtonElement;
   b.type = 'button';
@@ -140,6 +178,7 @@ const squares = Array.from({ length: 81 }, (_, s) => {
   return b;
 });
 $('board').append(...squares);
+$('board').append(trail);
 $('files').append(...[...FILES].map((c) => el('span', '', c)));
 $('ranks').append(...[...RANKS].map((c) => el('span', '', c)));
 
@@ -152,6 +191,7 @@ function renderBoard() {
     if (source && 'from' in source && source.from === s) cls.push('selected');
     if (targets.has(s)) cls.push('target');
     if (last?.to === s) cls.push('last');
+    if (game.status === 'failed' && x === -K) cls.push('free');
     if (hint && (hint.move.from === s || (hint.level === 2 && hint.move.to === s))) cls.push('hint');
     b.className = cls.join(' ');
     b.replaceChildren(...(x ? [piece(Math.abs(x), x > 0 ? 1 : -1)] : []));
@@ -191,7 +231,8 @@ function message(): string {
     case 'playing': return game.line.length ? t().left(game.remaining) : t().ready;
     case 'waiting': return t().waiting;
     case 'solved': return t().solved;
-    case 'failed': return t().failed;
+    case 'escaping': return t().escaping;
+    case 'failed': return t().failed(notation(game.line, game.line.length - game.escaped, lang));
     case 'demo': return game.line.length < game.puzzle.plies ? t().demo : t().demoDone;
   }
 }
@@ -210,9 +251,10 @@ function renderControls() {
   const focused = document.activeElement?.id;
   const next = PUZZLES[(PUZZLES.indexOf(game.puzzle) + 1) % PUZZLES.length];
   $('controls').replaceChildren(
-    status === 'failed' ? button('undo', t().retry, () => act(() => game.undo()), true, true)
+    status === 'failed' || status === 'escaping' ? button('undo', t().retry, () => act(() => game.undo()), true, true)
       : button('undo', t().undo, () => act(() => game.undo()), game.canUndo),
-    button('hint', t().hint, showHint, status === 'playing' && hint?.level !== 2),
+    status === 'failed' || status === 'escaping' ? button('escape', t().showEscape, replayEscape, status === 'failed')
+      : button('hint', t().hint, showHint, status === 'playing' && hint?.level !== 2),
     button('reset', t().reset, () => open(new Game(game.puzzle)), game.line.length > 0 || status === 'demo'),
     button('solution', t().solution, showSolution, status !== 'demo' || game.line.length === game.puzzle.plies),
     button('next', t().next, () => open(new Game(next)), true, status === 'solved'),
@@ -223,7 +265,7 @@ function renderControls() {
 function renderList() {
   const focused = (document.activeElement as HTMLElement | null)?.dataset?.puzzle;
   $('list').ariaLabel = t().list;
-  $('list').replaceChildren(...[1, 3, 5].map((n) => {
+  $('list').replaceChildren(...[...new Set(PUZZLES.map((p) => p.plies))].map((n) => {
     const row = el('div', 'group');
     const items = PUZZLES.filter((p) => p.plies === n).map((p) => {
       const i = indexIn(p.id);
@@ -257,6 +299,7 @@ function render() {
   $('rules').querySelector('summary')!.textContent = t().rules;
   $('rules').querySelector('ul')!.replaceChildren(...t().rulesText.map((r) => el('li', '', r)));
   renderBoard();
+  renderTrail();
   renderHand(-1);
   renderHand(1);
   renderControls();

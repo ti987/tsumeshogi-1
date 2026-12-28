@@ -110,10 +110,27 @@ export function attackers(board: Int8Array, sq: number, by: Side): number[] {
   return out;
 }
 
+/** Same as attackers(...).length > 0, without collecting them. */
+function isAttacked(board: Int8Array, sq: number, by: Side): boolean {
+  const r = Math.floor(sq / 9), c = sq % 9;
+  for (let d = 0; d < 8; d++) {
+    const bit = 1 << (by === 1 ? (d + 4) % 8 : d);
+    let rr = r + DR[d], cc = c + DC[d];
+    for (let dist = 1; inside(rr, cc); dist++, rr += DR[d], cc += DC[d]) {
+      const p = board[rr * 9 + cc] * by;
+      if (p === 0) continue;
+      if (p > 0 && (SLIDE[p] | (dist === 1 ? STEP[p] : 0)) & bit) return true;
+      break;
+    }
+  }
+  const rr = r + 2 * by;
+  return rr >= 0 && rr < 9 && ((c > 0 && board[rr * 9 + c - 1] === N * by) || (c < 8 && board[rr * 9 + c + 1] === N * by));
+}
+
 /** A side without a king (the attacker, usually) is never in check. */
 export function inCheck(pos: Position, side: Side): boolean {
   const k = findKing(pos.board, side);
-  return k >= 0 && attackers(pos.board, k, -side as Side).length > 0;
+  return k >= 0 && isAttacked(pos.board, k, -side as Side);
 }
 
 export function applyMove(pos: Position, m: Move): Position {
@@ -170,7 +187,53 @@ export function boardMoves(pos: Position): Move[] {
       if (!isDeadEnd(kind, to, side)) out.push({ from, to, kind, promote: false });
     }
   }
-  return out.filter((m) => !inCheck(applyMove(pos, m), side));
+  const king = findKing(pos.board, side);
+  if (king < 0) return out;
+  const enemy = -side as Side;
+  return out.filter((m) => !after(pos, m, () => isAttacked(pos.board, m.from === king ? m.to : king, enemy)));
+}
+
+/** Evaluates `test` with the move made on the board itself, then takes it back. Much cheaper than applyMove. */
+function after(pos: Position, m: Move, test: () => boolean): boolean {
+  const { board, turn } = pos;
+  const captured = board[m.to];
+  if (m.from >= 0) board[m.from] = 0;
+  board[m.to] = (m.kind + (m.promote ? PROMOTED : 0)) * turn;
+  const result = test();
+  board[m.to] = captured;
+  if (m.from >= 0) board[m.from] = m.kind * turn;
+  return result;
+}
+
+/** Legal moves that give check. */
+export function checkingMoves(pos: Position): Move[] {
+  const { board, turn } = pos;
+  const king = findKing(board, -turn as Side);
+  if (king < 0) return [];
+  const out = boardMoves(pos).filter((m) => after(pos, m, () => isAttacked(board, king, turn)));
+  if (inCheck(pos, turn)) {
+    return out.concat(dropMoves(pos).filter((m) => after(pos, m, () => isAttacked(board, king, turn))));
+  }
+  const hand = handOf(pos, turn);
+  const kinds = HAND_KINDS.filter((k) => hand[k] > 0);
+  const add = (kind: number, to: number) => {
+    if (!dropError(pos, kind, to)) out.push({ from: -1, to, kind, promote: false });
+  };
+  const r = Math.floor(king / 9), c = king % 9;
+  for (let d = 0; d < 8; d++) {
+    const bit = 1 << (turn === 1 ? (d + 4) % 8 : d);
+    let rr = r + DR[d], cc = c + DC[d];
+    for (let dist = 1; inside(rr, cc) && !board[rr * 9 + cc]; dist++, rr += DR[d], cc += DC[d]) {
+      for (const k of kinds) if ((SLIDE[k] | (dist === 1 ? STEP[k] : 0)) & bit) add(k, rr * 9 + cc);
+    }
+  }
+  if (hand[N]) {
+    for (const dc of [-1, 1]) {
+      const rr = r + 2 * turn, cc = c + dc;
+      if (inside(rr, cc) && !board[rr * 9 + cc]) add(N, rr * 9 + cc);
+    }
+  }
+  return out;
 }
 
 /** Empty squares where a drop answers the current check, or every empty square if there is none. */

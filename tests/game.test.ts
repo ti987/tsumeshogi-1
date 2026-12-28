@@ -3,10 +3,13 @@ import { Game } from '../src/game';
 import { notation } from '../src/i18n';
 import { PUZZLES, type Puzzle } from '../src/puzzles';
 import { G, P, S, sq, type Move } from '../src/shogi';
+import { Solver } from '../src/solver';
 import { loadLang, loadSolved, saveSolved } from '../src/storage';
 
 const drop = (kind: number, to: number): Move => ({ from: -1, to, kind, promote: false });
 const headGold: Puzzle = { id: 't', plies: 1, sfen: '4k4/9/4P4/9/9/9/9/9/9 b G 1' };
+
+const finish = (g: Game) => { while (g.status === 'escaping') g.step(); };
 
 describe('Game', () => {
   it.each(PUZZLES)('$id can be solved by following the hints', (p) => {
@@ -34,6 +37,26 @@ describe('Game', () => {
     expect(g.moves({ drop: G })).toEqual([]);
     g.undo();
     expect(g).toMatchObject({ status: 'playing', remaining: 1, line: [] });
+    expect(g.pos).toBe(before);
+  });
+  it('shows the escape step by step, can replay it, and undo returns to before the wrong move', () => {
+    const g = new Game(PUZZLES.find((p) => p.id === '5-2')!);
+    const before = g.pos;
+    const right = g.hint()!;
+    const wrong = new Solver().checks(g.pos).find((m) => m.from < 0 && m.to !== right.to)!;
+    expect(g.play(wrong)).toBe(true);
+    g.reply();
+    expect(g.escaped).toBe(1);
+    finish(g);
+    expect(g.status).toBe('failed');
+    expect(g.escaped).toBe(g.escape.length);
+    const end = g.line;
+    g.replayEscape();
+    expect(g).toMatchObject({ status: 'escaping', escaped: 0, line: [wrong] });
+    finish(g);
+    expect(g.line).toEqual(end);
+    g.undo();
+    expect(g).toMatchObject({ status: 'playing', remaining: 5, line: [], escaped: 0 });
     expect(g.pos).toBe(before);
   });
   it('ignores input while the defender is to reply, and a reply after undo', () => {

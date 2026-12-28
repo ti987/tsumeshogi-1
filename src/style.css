@@ -45,7 +45,7 @@ main { display: grid; justify-content: center; justify-items: center; gap: 24px;
 #ranks { grid-template-rows: repeat(9, 1fr); }
 #board {
   grid-area: 2 / 1; display: grid; grid-template-columns: repeat(9, 1fr);
-  aspect-ratio: 1; border: 2px solid var(--grid);
+  position: relative; aspect-ratio: 1; border: 2px solid var(--grid);
 }
 #ranks { grid-area: 2 / 2; }
 .sq {
@@ -58,6 +58,11 @@ main { display: grid; justify-content: center; justify-items: center; gap: 24px;
 .sq.selected { background: #0c6b6377; }
 .sq.target::after { content: ''; position: absolute; width: 26%; aspect-ratio: 1; border-radius: 50%; background: var(--jade); }
 .sq.target:has(.piece)::after { width: 92%; background: none; border: 3px solid var(--jade); }
+.sq.free { box-shadow: inset 0 0 0 4px var(--shu); }
+#trail { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; fill: var(--shu); stroke: var(--shu); }
+#trail path { stroke-width: .13; stroke-linecap: round; }
+#trail polygon { stroke: none; }
+#trail :not(.latest) { opacity: .5; }
 .sq.hint { background: #fff; }
 
 .piece {

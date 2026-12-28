@@ -31,3 +31,10 @@ Position editor, automatic generation in the app, accounts, server.
    serves both play and puzzle verification.
 2. Pre-recorded solution trees: smaller, but any unlisted player move has no reply.
 3. Server with an existing engine: stronger, but needs hosting and is unnecessary for 1-5 moves.
+
+## Addition: escapes and longer puzzles (2026-12-28)
+- After a wrong check the app plays out how the king gets away: the refuting reply, then the attacker's most natural
+  checks and the replies to them, at most 5 plies and never beyond the puzzle's length. Arrows trace the king's
+  path and its final square is outlined. "Show escape" replays it; "Try again" returns to before the wrong move.
+- Five puzzles each of 7, 9 and 11 moves, grown from shorter ones by `scripts/evolve.ts`. The last move of a puzzle
+  longer than one move may have alternatives, as is conventional.
